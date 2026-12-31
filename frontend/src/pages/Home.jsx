@@ -166,7 +166,7 @@ const Home = () => {
                               niftyChange > 0
                                 ? "text-green-700"
                                 : niftyChange < 0
-                                  ? "text-red-700"
+                                  ? "text-red-600"
                                   : "text-gray-500"
                             }`}
                           >
