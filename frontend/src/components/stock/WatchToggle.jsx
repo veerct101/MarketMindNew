@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Star, Bell, Loader2, X } from "lucide-react";
 import { useUser } from "../../services/UserContext";
-import { getWatchlist, addToWatchlist, removeFromWatchlist, fetchStockDetails } from "../../services/newsApi";
+import { useWatchlist } from "../../services/WatchlistContext";
+import { addToWatchlist, fetchStockDetails } from "../../services/newsApi";
 
 /**
  * WatchToggle Component
@@ -17,6 +18,7 @@ import { getWatchlist, addToWatchlist, removeFromWatchlist, fetchStockDetails } 
  */
 const WatchToggle = ({ symbol, currentPrice, changePercent, className = "", iconClassName = "h-4 w-4", buttonClassName = "h-7 w-7 p-1.5 rounded-lg" }) => {
   const { user } = useUser();
+  const { watchlist } = useWatchlist();
   
   const [isWatched, setIsWatched] = useState(false);
   const [isAlertSet, setIsAlertSet] = useState(false);
@@ -61,57 +63,35 @@ const WatchToggle = ({ symbol, currentPrice, changePercent, className = "", icon
     }
   }, [currentPrice, changePercent, symbol, showModal]);
 
-  // Load user's watchlist item state
-  const fetchWatchlistState = async () => {
+  // Derive watchlist item state from shared WatchlistContext (0 network requests per toggle)
+  useEffect(() => {
     if (!user) {
       setIsWatched(false);
       setIsAlertSet(false);
       return;
     }
 
-    try {
-      const res = await getWatchlist();
-      if (res && res.success && res.data) {
-        const item = res.data.find(w => w.symbol.toUpperCase() === formattedSymbol);
-        if (item) {
-          // If the item exists, set states independently
-          const watchedVal = !!item.isWatched;
-          const alertVal = item.alertThreshold > 0;
-          
-          setIsWatched(watchedVal);
-          setIsAlertSet(alertVal);
-          setAlertThreshold(item.alertThreshold);
-          setInputThreshold(item.alertThreshold.toString());
-          
-          // Pre-populate target price based on alert threshold and current direction
-          if (alertVal && prevClose > 0) {
-            const price = direction === "upside"
-              ? prevClose * (1 + item.alertThreshold / 100)
-              : prevClose * (1 - item.alertThreshold / 100);
-            setInputPrice(price.toFixed(2));
-          }
-        } else {
-          setIsWatched(false);
-          setIsAlertSet(false);
-        }
+    const item = watchlist.find((w) => w.symbol.toUpperCase() === formattedSymbol);
+    if (item) {
+      const watchedVal = !!item.isWatched;
+      const alertVal = item.alertThreshold > 0;
+
+      setIsWatched(watchedVal);
+      setIsAlertSet(alertVal);
+      setAlertThreshold(item.alertThreshold);
+      setInputThreshold(item.alertThreshold.toString());
+
+      if (alertVal && prevClose > 0) {
+        const price = direction === "upside"
+          ? prevClose * (1 + item.alertThreshold / 100)
+          : prevClose * (1 - item.alertThreshold / 100);
+        setInputPrice(price.toFixed(2));
       }
-    } catch (err) {
-      console.error("[Watchlist State Fetch Error]:", err);
+    } else {
+      setIsWatched(false);
+      setIsAlertSet(false);
     }
-  };
-
-  useEffect(() => {
-    fetchWatchlistState();
-
-    const handleWatchlistUpdate = () => {
-      fetchWatchlistState();
-    };
-
-    window.addEventListener("watchlist-updated", handleWatchlistUpdate);
-    return () => {
-      window.removeEventListener("watchlist-updated", handleWatchlistUpdate);
-    };
-  }, [user, symbol, prevClose]);
+  }, [user, watchlist, formattedSymbol, prevClose, direction]);
 
   // Handle threshold modifications -> update target price
   const handleThresholdChange = (valStr) => {
